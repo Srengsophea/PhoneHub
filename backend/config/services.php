@@ -36,7 +36,7 @@ return [
     ],
 
     'google' => [
-        'client_id' => env('GOOGLE_CLIENT_ID', '768009154981-5jsg5cqo3l1dgfloqg1pbnb5m4ujs54p.apps.googleusercontent.com'),
+        'client_id' => env('GOOGLE_CLIENT_ID', '339180053333-h2lcu6gj1va2l576gnv6vfa24raa7910.apps.googleusercontent.com'),
     ],
 
     'bakong' => [
