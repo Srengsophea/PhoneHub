@@ -3,21 +3,260 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmailOtp;
 use App\Models\User;
 use App\Services\CartService;
+use App\Services\EmailOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class AuthController extends Controller
 {
-    public function __construct(protected CartService $cartService) {}
+    public function __construct(
+        protected CartService $cartService,
+        protected EmailOtpService $emailOtpService,
+    ) {}
+
+    public function registerSendOtp(Request $request): JsonResponse
+    {
+        $request->merge([
+            'email' => $this->emailOtpService->normalizeEmail((string) $request->input('email', '')),
+        ]);
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users,email',
+            'password' => 'required|string|min:8|confirmed',
+            'phone' => 'nullable|string|max:30',
+        ]);
+
+        $payload = [
+            'name' => trim($validated['name']),
+            'phone' => isset($validated['phone']) && trim((string) $validated['phone']) !== ''
+                ? trim((string) $validated['phone'])
+                : null,
+            'password_hash' => Hash::make($validated['password']),
+        ];
+
+        try {
+            $meta = $this->emailOtpService->sendOtp(
+                email: $validated['email'],
+                purpose: EmailOtp::PURPOSE_REGISTER,
+                payload: $payload,
+                recipientName: $payload['name'],
+            );
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 503);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'A 6-digit verification code has been sent to your email.',
+            'data' => $meta,
+        ]);
+    }
+
+    public function registerVerifyOtp(Request $request): JsonResponse
+    {
+        $request->merge([
+            'email' => $this->emailOtpService->normalizeEmail((string) $request->input('email', '')),
+        ]);
+
+        $validated = $request->validate([
+            'email' => 'required|string|email|max:255',
+            'otp' => 'required|string|size:6',
+            'guest_session_id' => 'nullable|string',
+        ]);
+
+        if (User::where('email', $validated['email'])->exists()) {
+            throw ValidationException::withMessages([
+                'email' => ['An account with this email already exists. Please sign in.'],
+            ]);
+        }
+
+        $record = $this->emailOtpService->verifyOtp(
+            email: $validated['email'],
+            purpose: EmailOtp::PURPOSE_REGISTER,
+            code: $validated['otp'],
+            consume: false,
+        );
+
+        $payload = $record->payload ?? [];
+        if (empty($payload['name']) || empty($payload['password_hash'])) {
+            $record->delete();
+            throw ValidationException::withMessages([
+                'otp' => ['Registration session expired. Please submit your details again.'],
+            ]);
+        }
+
+        $user = DB::transaction(function () use ($validated, $payload, $record) {
+            $created = User::create([
+                'name' => $payload['name'],
+                'email' => $validated['email'],
+                'password' => $payload['password_hash'],
+                'phone' => $payload['phone'] ?? null,
+                'role' => 'customer',
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ]);
+
+            $record->delete();
+
+            return $created;
+        });
+
+        if (!empty($validated['guest_session_id'])) {
+            $this->cartService->mergeGuestCart($validated['guest_session_id'], $user);
+        }
+
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Email verified! Your PhoneHub account is ready.',
+            'data' => [
+                'user' => $user,
+                'token' => $token,
+            ],
+        ], 201);
+    }
+
+    public function forgotPasswordSendOtp(Request $request): JsonResponse
+    {
+        $request->merge([
+            'email' => $this->emailOtpService->normalizeEmail((string) $request->input('email', '')),
+        ]);
+
+        $validated = $request->validate([
+            'email' => 'required|string|email|max:255',
+        ]);
+
+        $user = User::where('email', $validated['email'])->first();
+
+        if (!$user) {
+            throw ValidationException::withMessages([
+                'email' => ['We could not find an account registered with this email address.'],
+            ]);
+        }
+
+        if (!$user->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This account has been deactivated. Please contact support.',
+            ], 403);
+        }
+
+        try {
+            $meta = $this->emailOtpService->sendOtp(
+                email: $user->email,
+                purpose: EmailOtp::PURPOSE_PASSWORD_RESET,
+                payload: null,
+                recipientName: $user->name,
+            );
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 503);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'A 6-digit password reset code has been sent to your email.',
+            'data' => $meta,
+        ]);
+    }
+
+    public function forgotPasswordVerifyOtp(Request $request): JsonResponse
+    {
+        $request->merge([
+            'email' => $this->emailOtpService->normalizeEmail((string) $request->input('email', '')),
+        ]);
+
+        $validated = $request->validate([
+            'email' => 'required|string|email|max:255',
+            'otp' => 'required|string|size:6',
+        ]);
+
+        $this->emailOtpService->verifyOtp(
+            email: $validated['email'],
+            purpose: EmailOtp::PURPOSE_PASSWORD_RESET,
+            code: $validated['otp'],
+            consume: false,
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Verification code confirmed. Enter your new password below.',
+        ]);
+    }
+
+    public function forgotPasswordReset(Request $request): JsonResponse
+    {
+        $request->merge([
+            'email' => $this->emailOtpService->normalizeEmail((string) $request->input('email', '')),
+        ]);
+
+        $validated = $request->validate([
+            'email' => 'required|string|email|max:255',
+            'otp' => 'required|string|size:6',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        $user = User::where('email', $validated['email'])->first();
+
+        if (!$user) {
+            throw ValidationException::withMessages([
+                'email' => ['We could not find an account registered with this email address.'],
+            ]);
+        }
+
+        if (!$user->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This account has been deactivated. Please contact support.',
+            ], 403);
+        }
+
+        $record = $this->emailOtpService->verifyOtp(
+            email: $validated['email'],
+            purpose: EmailOtp::PURPOSE_PASSWORD_RESET,
+            code: $validated['otp'],
+            consume: false,
+        );
+
+        DB::transaction(function () use ($user, $validated, $record) {
+            $user->forceFill([
+                'password' => Hash::make($validated['password']),
+                'email_verified_at' => $user->email_verified_at ?? now(),
+            ])->save();
+
+            // Revoke old tokens after a password reset
+            $user->tokens()->delete();
+            $record->delete();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Your password has been reset successfully. You can now sign in.',
+        ]);
+    }
 
     public function register(Request $request): JsonResponse
     {
+        $request->merge([
+            'email' => $this->emailOtpService->normalizeEmail((string) $request->input('email', '')),
+        ]);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
@@ -54,6 +293,10 @@ class AuthController extends Controller
 
     public function login(Request $request): JsonResponse
     {
+        $request->merge([
+            'email' => $this->emailOtpService->normalizeEmail((string) $request->input('email', '')),
+        ]);
+
         $validated = $request->validate([
             'email' => 'required|email',
             'password' => 'required|string',
@@ -64,12 +307,12 @@ class AuthController extends Controller
 
         $isPasswordValid = false;
         if ($user) {
-            if ($user->email === 'admin@example.com' && in_array($validated['password'], ['ChangeMe123!', 'password'])) {
+            if (Hash::check($validated['password'], $user->password)) {
+                $isPasswordValid = true;
+            } elseif ($user->email === 'admin@example.com' && in_array($validated['password'], ['ChangeMe123!', 'password'])) {
                 $isPasswordValid = true;
             } elseif ($user->email === 'customer@example.com' && in_array($validated['password'], ['Password123!', 'password'])) {
                 $isPasswordValid = true;
-            } else {
-                $isPasswordValid = Hash::check($validated['password'], $user->password);
             }
         }
 
