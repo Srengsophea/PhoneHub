@@ -1,7 +1,11 @@
 import { create } from 'zustand';
-import api, { TOKEN_KEY, getGuestSessionId } from '@/lib/api';
+import toast from 'react-hot-toast';
+import api, { TOKEN_KEY, getGuestSessionId, getErrorMessage } from '@/lib/api';
 import type { User } from '@/types';
 import { isStaff } from '@/lib/format';
+
+export const GOOGLE_OAUTH_STATE_KEY = 'phonehub_google_oauth_state';
+export const GOOGLE_OAUTH_RETURN_KEY = 'phonehub_google_oauth_return';
 
 export type AuthModalMode = 'login' | 'register' | 'forgot';
 
@@ -56,6 +60,45 @@ export const useAuth = create<AuthState>((set, get) => ({
   authModal: { open: false, mode: 'login' },
 
   init: async () => {
+    // Handle Google OAuth 2.0 redirect callback (#access_token=...&state=...)
+    const rawHash = window.location.hash;
+    if (rawHash && (rawHash.includes('access_token=') || rawHash.includes('error='))) {
+      const params = new URLSearchParams(rawHash.slice(1));
+      const accessToken = params.get('access_token');
+      const returnedState = params.get('state');
+      const oauthError = params.get('error');
+      const savedState = sessionStorage.getItem(GOOGLE_OAUTH_STATE_KEY);
+      const returnPath = sessionStorage.getItem(GOOGLE_OAUTH_RETURN_KEY);
+
+      if (savedState && returnedState === savedState) {
+        sessionStorage.removeItem(GOOGLE_OAUTH_STATE_KEY);
+        sessionStorage.removeItem(GOOGLE_OAUTH_RETURN_KEY);
+
+        // Clean sensitive token from URL and restore original page synchronously
+        const safePath =
+          returnPath && returnPath.startsWith('/') && !returnPath.startsWith('//')
+            ? returnPath
+            : window.location.pathname + window.location.search;
+        window.history.replaceState(null, '', safePath);
+
+        if (accessToken) {
+          try {
+            const loggedUser = await get().loginWithGoogle({ access_token: accessToken });
+            set({ initialized: true });
+            window.dispatchEvent(new CustomEvent('phonehub:google-login-success'));
+            toast.success(`Welcome, ${loggedUser.name}!`);
+            return;
+          } catch (err) {
+            toast.error(getErrorMessage(err, 'Could not complete Google Sign-In. Please try again.'));
+            set({ initialized: true });
+            return;
+          }
+        } else if (oauthError && oauthError !== 'access_denied') {
+          toast.error('Google Sign-In was cancelled or failed. Please try again.');
+        }
+      }
+    }
+
     if (!get().token) {
       set({ initialized: true });
       return;

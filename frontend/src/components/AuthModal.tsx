@@ -1,6 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { Modal, Button } from './ui';
-import { useAuth, type AuthModalMode } from '@/stores/auth';
+import {
+  useAuth,
+  type AuthModalMode,
+  GOOGLE_OAUTH_STATE_KEY,
+  GOOGLE_OAUTH_RETURN_KEY,
+} from '@/stores/auth';
 import { useCart } from '@/stores/cart';
 import { getErrorMessage } from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -80,7 +85,7 @@ function loadGoogleIdentityScript(): Promise<void> {
 
     const timeout = window.setTimeout(() => {
       finishCheck();
-    }, 6000);
+    }, 2500);
 
     script.onload = () => {
       window.clearTimeout(timeout);
@@ -413,6 +418,26 @@ export function AuthModal() {
     }
   };
 
+  const redirectToGoogleOAuth = () => {
+    const state = `ph_${Math.random().toString(36).slice(2)}_${Date.now()}`;
+    sessionStorage.setItem(GOOGLE_OAUTH_STATE_KEY, state);
+    sessionStorage.setItem(
+      GOOGLE_OAUTH_RETURN_KEY,
+      window.location.pathname + window.location.search
+    );
+
+    const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    authUrl.searchParams.set('client_id', GOOGLE_CLIENT_ID);
+    authUrl.searchParams.set('redirect_uri', window.location.origin);
+    authUrl.searchParams.set('response_type', 'token');
+    authUrl.searchParams.set('scope', 'openid email profile');
+    authUrl.searchParams.set('include_granted_scopes', 'true');
+    authUrl.searchParams.set('prompt', 'select_account');
+    authUrl.searchParams.set('state', state);
+
+    window.location.assign(authUrl.toString());
+  };
+
   const handleGoogleAuth = async () => {
     setError(null);
     setInfoNotice(null);
@@ -421,7 +446,9 @@ export function AuthModal() {
       await loadGoogleIdentityScript();
       const oauth2 = window.google?.accounts?.oauth2;
       if (!oauth2) {
-        throw new Error('Google Sign-In is unavailable right now. Please continue with Email.');
+        // Fallback to direct OAuth 2.0 redirect (works even when ad-blockers block gsi/client)
+        redirectToGoogleOAuth();
+        return;
       }
 
       const tokenClient = oauth2.initTokenClient({
@@ -448,6 +475,10 @@ export function AuthModal() {
           }
         },
         error_callback: (err) => {
+          if (err?.type === 'popup_failed_to_open') {
+            redirectToGoogleOAuth();
+            return;
+          }
           setGoogleLoading(false);
           if (err?.type !== 'popup_closed') {
             setError('Google sign-in popup was blocked or closed. Please allow popups and try again.');
@@ -456,9 +487,10 @@ export function AuthModal() {
       });
 
       tokenClient.requestAccessToken({ prompt: 'select_account' });
-    } catch (err) {
-      setGoogleLoading(false);
-      setError(getErrorMessage(err, 'Could not connect with Google. Please continue with Email.'));
+    } catch {
+      // Ad-blocker or privacy extension blocked accounts.google.com/gsi/client:
+      // seamlessly fall back to standard Google OAuth 2.0 redirect (no third-party JS needed).
+      redirectToGoogleOAuth();
     }
   };
 

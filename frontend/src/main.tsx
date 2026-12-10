@@ -14,6 +14,10 @@ useAuth.getState().init();
 useAdminAuth.getState().init();
 useCart.getState().fetch();
 
+window.addEventListener('phonehub:google-login-success', () => {
+  useCart.getState().fetch();
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
