@@ -118,7 +118,8 @@ class CartService
     public function clearCart(Cart $cart): void
     {
         $cart->items()->delete();
-        $cart->update(['coupon_id' => null]);
+        Cart::whereKey($cart->id)->update(['coupon_id' => null]);
+        $cart->coupon_id = null;
     }
 
     public function applyCoupon(Cart $cart, string $code, ?User $user = null): array
@@ -128,7 +129,7 @@ class CartService
             return ['success' => false, 'message' => 'Coupon code does not exist.'];
         }
 
-        $check = $coupon->isValidFor($user, $cart->subtotal);
+        $check = $coupon->isValidFor($user?->id, $cart->subtotal);
         if (!$check['valid']) {
             return ['success' => false, 'message' => $check['message']];
         }
@@ -180,12 +181,13 @@ class CartService
     public function formatCartResponse(Cart $cart): Cart
     {
         $cart->load(['items.product.images', 'items.product.variants', 'items.variant', 'coupon']);
-        // Attach dynamic attributes
-        $cart->subtotal = $cart->subtotal;
-        $cart->discount_amount = $cart->discount_amount;
-        $cart->shipping_fee = $cart->shipping_fee;
-        $cart->tax_amount = $cart->tax_amount;
-        $cart->total_amount = $cart->total_amount;
+        $cart->append([
+            'subtotal',
+            'discount_amount',
+            'shipping_fee',
+            'tax_amount',
+            'total_amount',
+        ]);
 
         return $cart;
     }

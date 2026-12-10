@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import api from '@/lib/api';
 
 export const BAKONG_ACCOUNT_ID = 'sophea_sreng2@bkrt';
 export const MERCHANT_NAME = 'PhoneHub';
@@ -195,42 +196,61 @@ export async function generateKHQR(
   const safeBillNumber = (billNumber || 'PH-2026-000001').slice(-25);
   const activeAmount = preferredCurrency === 'KHR' ? roundedKhr : roundedUsd;
 
-  // 1. Generate via Lorndavid Bakong Gateway (registers MD5 for instant settlement tracking)
+  // 1. Generate via PhoneHub Backend Official NBC Bakong KHQR Service
   try {
-    const res = await fetch('https://lorndavid.online/api/v1/khqr/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        accountId: BAKONG_ACCOUNT_ID,
-        merchantName: MERCHANT_NAME,
-        amount: activeAmount,
-        currency: preferredCurrency,
-        billNumber: safeBillNumber,
-      }),
+    const { data: resBody } = await api.post(`/orders/${encodeURIComponent(safeBillNumber)}/khqr`, {
+      currency: preferredCurrency,
     });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data && (data.qrString || data.qr) && data.md5) {
-        const qrStr = data.qrString || data.qr;
-        return {
-          qrString: qrStr,
-          qrImageDataUrl: data.qrImage || `https://api.qrserver.com/v1/create-qr-code/?size=480x480&margin=8&data=${encodeURIComponent(qrStr)}`,
-          md5: data.md5,
-          amountUsd: roundedUsd,
-          amountKhr: roundedKhr,
-          currency: preferredCurrency,
-          displayAmount: preferredCurrency === 'KHR' ? `${roundedKhr.toLocaleString()} KHR` : `$${roundedUsd.toFixed(2)}`,
-          billNumber: safeBillNumber,
-          merchantName: MERCHANT_NAME,
-          bakongId: BAKONG_ACCOUNT_ID,
-          expiresAt: data.expirationTimestamp || expiresAt,
-          deeplink: data.deeplink || `https://link.payway.com.kh/khqr?data=${encodeURIComponent(qrStr)}`,
-        };
+    const data = resBody?.data;
+    const qrStr = data?.qrString || data?.qr;
+    if (data && qrStr && data.md5) {
+      let qrImageDataUrl = '';
+      try {
+        const qrLib: any = (QRCode as any)?.default || QRCode;
+        const toDataURLFn = qrLib?.toDataURL;
+        if (typeof toDataURLFn === 'function') {
+          qrImageDataUrl = await toDataURLFn(qrStr, {
+            width: 480,
+            margin: 2,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#000000', light: '#FFFFFF' },
+          });
+        }
+      } catch {
+        // fallback below
       }
+      if (!qrImageDataUrl) {
+        qrImageDataUrl = `https://api.qrserver.com/v1/create-qr-code/?size=480x480&margin=8&data=${encodeURIComponent(qrStr)}`;
+      }
+      const resolvedUsd =
+        preferredCurrency === 'USD' && typeof data.amount === 'number'
+          ? data.amount
+          : roundedUsd;
+      const resolvedKhr =
+        preferredCurrency === 'KHR' && typeof data.amount === 'number'
+          ? Math.round(data.amount)
+          : roundedKhr;
+
+      return {
+        qrString: qrStr,
+        qrImageDataUrl,
+        md5: data.md5,
+        amountUsd: resolvedUsd,
+        amountKhr: resolvedKhr,
+        currency: preferredCurrency,
+        displayAmount:
+          preferredCurrency === 'KHR'
+            ? `${resolvedKhr.toLocaleString()} KHR`
+            : `$${resolvedUsd.toFixed(2)}`,
+        billNumber: data.billNumber || safeBillNumber,
+        merchantName: data.merchantName || MERCHANT_NAME,
+        bakongId: data.accountId || BAKONG_ACCOUNT_ID,
+        expiresAt: data.expiresAt || expiresAt,
+        deeplink: data.deeplink || `https://link.payway.com.kh/khqr?data=${encodeURIComponent(qrStr)}`,
+      };
     }
   } catch (err) {
-    console.warn('Lorndavid gateway unreachable, falling back to local EMVCo generator:', err);
+    console.warn('Official Bakong backend KHQR endpoint failed, falling back to local EMVCo generator:', err);
   }
 
   // 2. Local fallback standard EMVCo KHQR generator

@@ -47,7 +47,8 @@ class CheckoutController extends Controller
             'guest_phone' => 'nullable|string|max:50',
         ]);
 
-        $user = $request->user('sanctum');
+        $authenticatedUser = $request->user('sanctum');
+        $user = $authenticatedUser;
 
         // If guest checkout without existing session, associate or create customer profile
         if (!$user) {
@@ -72,11 +73,11 @@ class CheckoutController extends Controller
         }
 
         $sessionId = $request->header('X-Guest-Session-Id') ?? $request->input('guest_session_id');
-        $cart = $this->cartService->getCart($user, $sessionId);
+        $cart = $this->cartService->getCart($sessionId ? $authenticatedUser : $user, $sessionId);
 
         // If user's cart is empty in DB, synchronize items from guest session or payload
         if ($cart->items->isEmpty()) {
-            if (!empty($sessionId)) {
+            if ($authenticatedUser && $sessionId) {
                 $cart = $this->cartService->mergeGuestCart($sessionId, $user);
             }
 
@@ -95,7 +96,7 @@ class CheckoutController extends Controller
                         }
                     }
                 }
-                $cart = $this->cartService->getCart($user, null);
+                $cart->refresh();
             }
         }
 

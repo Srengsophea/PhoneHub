@@ -11,6 +11,8 @@ class Coupon extends Model
 {
     use HasFactory;
 
+    public const TYPE_FREE_SHIPPING = 'free_shipping';
+
     protected $fillable = [
         'code',
         'type',
@@ -42,7 +44,7 @@ class Coupon extends Model
         return $this->hasMany(CouponUsage::class);
     }
 
-    public function isValidFor(?User $user, float $subtotal): array
+    public function isValidFor(?int $userId, float $subtotal): array
     {
         if (!$this->is_active) {
             return ['valid' => false, 'message' => 'This coupon is no longer active.'];
@@ -65,8 +67,8 @@ class Coupon extends Model
             return ['valid' => false, 'message' => 'This coupon has reached its maximum usage limit.'];
         }
 
-        if ($user && $this->per_user_limit) {
-            $userUsage = $this->usages()->where('user_id', $user->id)->count();
+        if ($userId && $this->per_user_limit) {
+            $userUsage = $this->usages()->where('user_id', $userId)->count();
             if ($userUsage >= $this->per_user_limit) {
                 return ['valid' => false, 'message' => 'You have already reached the usage limit for this coupon.'];
             }
@@ -77,6 +79,10 @@ class Coupon extends Model
 
     public function calculateDiscount(float $subtotal): float
     {
+        if ($this->type === self::TYPE_FREE_SHIPPING) {
+            return 0.00;
+        }
+
         if ($this->type === 'percentage') {
             $discount = ($subtotal * $this->value) / 100;
             if ($this->max_discount && $discount > $this->max_discount) {

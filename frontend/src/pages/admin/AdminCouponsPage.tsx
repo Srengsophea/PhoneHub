@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import { Button, Input, Modal, Badge } from '@/components/ui';
+import { Button, Input, Modal, Badge, Select } from '@/components/ui';
 import { Plus, Trash2 } from 'lucide-react';
 import { formatPrice } from '@/lib/format';
 import type { Coupon } from '@/types';
@@ -14,13 +14,14 @@ export function AdminCouponsPage() {
 
   const [form, setForm] = useState({
     code: '',
-    type: 'percentage' as 'percentage' | 'fixed',
+    type: 'percentage' as Coupon['type'],
     value: '',
     min_spend: '',
     max_discount: '',
     usage_limit: '',
     is_active: true,
   });
+  const freeShipping = form.type === 'free_shipping';
 
   const loadCoupons = async () => {
     setLoading(true);
@@ -102,7 +103,9 @@ export function AdminCouponsPage() {
                 <tr key={c.id} className="hover:bg-zinc-50/50">
                   <td className="py-3.5 px-6 font-bold text-zinc-900 tracking-wider">{c.code}</td>
                   <td className="py-3.5 px-6 font-semibold text-emerald-600">
-                    {c.type === 'percentage' ? `${c.value}% OFF` : `${formatPrice(c.value)} OFF`}
+                    {c.type === 'free_shipping' && 'Free shipping'}
+                    {c.type === 'percentage' && `${c.value}% OFF`}
+                    {c.type === 'fixed' && `${formatPrice(c.value)} OFF`}
                   </td>
                   <td className="py-3.5 px-6 text-zinc-600">
                     {c.min_spend ? formatPrice(c.min_spend) : 'No minimum'}
@@ -139,25 +142,26 @@ export function AdminCouponsPage() {
           />
 
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Discount Type *</label>
-              <select
-                value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value as any })}
-                className="input"
-              >
-                <option value="percentage">Percentage (%)</option>
-                <option value="fixed">Fixed Dollar ($)</option>
-              </select>
-            </div>
-            <Input
-              label="Value *"
-              required
-              type="number"
-              value={form.value}
-              onChange={(e) => setForm({ ...form, value: e.target.value })}
-              placeholder={form.type === 'percentage' ? '15' : '50'}
-            />
+            <Select
+              name="coupon_type"
+              label="Discount Type *"
+              value={form.type}
+              onChange={(e) => setForm({ ...form, type: e.target.value as Coupon['type'] })}
+            >
+              <option value="percentage">Percentage (%)</option>
+              <option value="fixed">Fixed Dollar ($)</option>
+              <option value="free_shipping">Free Shipping</option>
+            </Select>
+            {!freeShipping && (
+              <Input
+                label="Value *"
+                required
+                type="number"
+                value={form.value}
+                onChange={(e) => setForm({ ...form, value: e.target.value })}
+                placeholder={form.type === 'percentage' ? '15' : '50'}
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -168,13 +172,15 @@ export function AdminCouponsPage() {
               onChange={(e) => setForm({ ...form, min_spend: e.target.value })}
               placeholder="300"
             />
-            <Input
-              label="Max Discount ($)"
-              type="number"
-              value={form.max_discount}
-              onChange={(e) => setForm({ ...form, max_discount: e.target.value })}
-              placeholder="100"
-            />
+            {!freeShipping && (
+              <Input
+                label="Max Discount ($)"
+                type="number"
+                value={form.max_discount}
+                onChange={(e) => setForm({ ...form, max_discount: e.target.value })}
+                placeholder="100"
+              />
+            )}
           </div>
 
           <div className="pt-4 flex justify-end gap-2 border-t border-zinc-100">

@@ -15,7 +15,7 @@ import toast from 'react-hot-toast';
 
 export function CheckoutPage() {
   const navigate = useNavigate();
-  const { cart, clear: clearCart, setOpen: setCartOpen } = useCart();
+  const { cart, loading: cartLoading, applyCoupon, removeCoupon, clear: clearCart, setOpen: setCartOpen } = useCart();
   const { user, openAuthModal } = useAuth();
 
   useEffect(() => {
@@ -29,7 +29,6 @@ export function CheckoutPage() {
   const [khqrModalOpen, setKhqrModalOpen] = useState(false);
   const [khqrData, setKhqrData] = useState<GeneratedKHQR | null>(null);
   const [pendingOrder, setPendingOrder] = useState<any | null>(null);
-  const { applyCoupon, removeCoupon } = useCart();
 
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
 
@@ -89,18 +88,24 @@ export function CheckoutPage() {
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!couponInput.trim()) return;
-    const res = await applyCoupon(couponInput);
+    if (!couponInput.trim() || cartLoading || loading) return;
+    const res = await applyCoupon(couponInput.trim());
     if (res.ok) {
-      toast.success('Coupon discount applied!');
+      toast.success('Coupon applied!');
       setCouponInput('');
     } else {
       toast.error(res.message || 'Could not apply coupon');
     }
   };
 
+  const handleRemoveCoupon = async () => {
+    const res = await removeCoupon();
+    if (!res.ok) toast.error(res.message || 'Could not remove coupon');
+  };
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cartLoading || loading) return;
     if (!formData.full_name.trim() || !formData.phone.trim() || !formData.email.trim() || !formData.address_line_1.trim()) {
       toast.error('Please enter your full name, phone number, email address, and shipping address.');
       return;
@@ -153,7 +158,7 @@ export function CheckoutPage() {
       saveLocalOrder(fullOrder, user);
 
       if (paymentMethod === 'khqr') {
-        const qr = await generateKHQR(toNumber(cart.total_amount), orderNumber);
+        const qr = await generateKHQR(toNumber(order.total_amount), orderNumber);
         setKhqrData(qr);
         setPendingOrder(fullOrder);
         setKhqrModalOpen(true);
@@ -456,7 +461,7 @@ export function CheckoutPage() {
             </div>
           </div>
 
-          <Button type="submit" loading={loading} size="lg" className="w-full text-base bg-zinc-950 hover:bg-zinc-800 rounded-md font-bold">
+          <Button type="submit" loading={loading} disabled={cartLoading} size="lg" className="w-full text-base bg-zinc-950 hover:bg-zinc-800 rounded-md font-bold">
             {paymentMethod === 'khqr' ? 'Proceed to KHQR Payment' : 'Complete Order'} ({formatPrice(cart.total_amount)})
           </Button>
         </form>
@@ -496,16 +501,27 @@ export function CheckoutPage() {
               })}
             </div>
 
-            {/* Coupon field */}
+            {cart.coupon && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-1 text-xs">
+                <span className="break-all font-semibold text-emerald-800">
+                  {cart.coupon.code}
+                  {cart.coupon.type === 'free_shipping' ? ' · Free Shipping' : ''}
+                </span>
+                <Button type="button" variant="ghost" size="sm" disabled={cartLoading || loading} onClick={handleRemoveCoupon}>
+                  Remove
+                </Button>
+              </div>
+            )}
             <form onSubmit={handleApplyCoupon} className="flex gap-2">
               <input
                 type="text"
-                placeholder="Discount code (e.g. WELCOME10)"
+                aria-label="Coupon code"
+                placeholder="Enter coupon code"
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs uppercase font-medium outline-none focus:border-zinc-900"
+                className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs uppercase font-medium outline-none focus:border-zinc-900"
               />
-              <Button type="submit" variant="secondary" size="sm">
+              <Button type="submit" variant="secondary" size="sm" disabled={!couponInput.trim() || cartLoading || loading}>
                 Apply
               </Button>
             </form>
@@ -549,10 +565,25 @@ export function CheckoutPage() {
                     </div>
                   )}
 
+                  {cart.coupon?.type === 'free_shipping' && (
+                    <div className="flex justify-between text-emerald-600 font-medium">
+                      <span>Coupon ({cart.coupon.code})</span>
+                      <span>Free Shipping</span>
+                    </div>
+                  )}
+
                   <div className="flex justify-between text-zinc-600">
-                    <span>Express Shipping</span>
-                    <span className="font-medium text-zinc-900">
-                      {Number(cart.shipping_fee) === 0 ? 'FREE' : formatPrice(cart.shipping_fee)}
+                    <span>Shipping</span>
+                    <span
+                      className={`font-medium ${
+                        Number(cart.shipping_fee) === 0 || cart.coupon?.type === 'free_shipping'
+                          ? 'text-emerald-600 font-semibold'
+                          : 'text-zinc-900'
+                      }`}
+                    >
+                      {Number(cart.shipping_fee) === 0 || cart.coupon?.type === 'free_shipping'
+                        ? 'FREE'
+                        : formatPrice(cart.shipping_fee)}
                     </span>
                   </div>
 

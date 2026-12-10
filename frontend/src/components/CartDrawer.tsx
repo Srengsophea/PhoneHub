@@ -60,10 +60,24 @@ export function CartDrawer() {
                   <span>-{formatPrice(cart.discount_amount)}</span>
                 </div>
               )}
+              {cart.coupon?.type === 'free_shipping' && (
+                <div className="flex justify-between text-emerald-600 font-medium">
+                  <span>Coupon ({cart.coupon.code})</span>
+                  <span>Free Shipping</span>
+                </div>
+              )}
               <div className="flex justify-between text-zinc-500">
                 <span>Shipping</span>
-                <span className="font-medium text-zinc-900">
-                  {Number(cart.shipping_fee) === 0 ? 'FREE' : formatPrice(cart.shipping_fee)}
+                <span
+                  className={`font-medium ${
+                    Number(cart.shipping_fee) === 0 || cart.coupon?.type === 'free_shipping'
+                      ? 'text-emerald-600 font-semibold'
+                      : 'text-zinc-900'
+                  }`}
+                >
+                  {Number(cart.shipping_fee) === 0 || cart.coupon?.type === 'free_shipping'
+                    ? 'FREE'
+                    : formatPrice(cart.shipping_fee)}
                 </span>
               </div>
               <div className="flex justify-between pt-2 border-t border-zinc-100 text-base font-bold text-zinc-900">

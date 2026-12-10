@@ -4,15 +4,17 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
-use App\Models\Payment;
 use App\Models\Review;
+use App\Services\BakongKhqrService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class OrderController extends Controller
 {
+    public function __construct(protected BakongKhqrService $bakongService) {}
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -72,6 +74,7 @@ class OrderController extends Controller
             ->with([
                 'items.product.primaryImage',
                 'statusHistories',
+                'payments',
             ])
             ->first();
 
@@ -92,7 +95,7 @@ class OrderController extends Controller
     {
         $order = Order::where('order_number', $orderNumber)->first();
         if (!$order && is_numeric($orderNumber)) {
-            $order = Order::where('id', (int)$orderNumber)->first();
+            $order = Order::where('id', (int) $orderNumber)->first();
         }
 
         if (!$order) {
@@ -102,7 +105,6 @@ class OrderController extends Controller
             ], 404);
         }
 
-        // If already paid, return confirmed state immediately
         if ($order->payment_status === 'paid') {
             return response()->json([
                 'success' => true,
@@ -112,66 +114,39 @@ class OrderController extends Controller
             ]);
         }
 
-        $md5 = $request->input('md5');
-        if (!$md5) {
-            $payment = $order->payments()->latest()->first();
-            $md5 = $payment?->payload['md5'] ?? null;
+        $payment = $order->payments()->latest()->first();
+        $md5 = trim((string) ($request->input('md5') ?? $payment?->payload['md5'] ?? ''));
+
+        if ($md5 === '') {
+            return response()->json([
+                'success' => false,
+                'paid' => false,
+                'message' => 'No KHQR transaction hash found for this order. Please regenerate the KHQR code.',
+            ], 422);
         }
 
-        $bakongToken = env('BAKONG_API_TOKEN');
-        $isPaid = false;
-        $txData = null;
+        $check = $this->bakongService->checkTransactionByMd5($md5);
 
-        // 1. Primary settlement check: Lorndavid Bakong Gateway (https://lorndavid.online/docs)
-        if ($md5) {
-            try {
-                $response = Http::timeout(5)->get("https://lorndavid.online/api/v1/check/{$md5}");
-                if ($response->successful()) {
-                    $json = $response->json();
-                    if (($json['responseCode'] ?? 1) === 0 && !empty($json['data'])) {
-                        $isPaid = true;
-                        $txData = $json['data'];
-                    }
-                }
-            } catch (\Throwable $e) {
-                // Gateway network timeout handling
-            }
+        if (!$check['configured']) {
+            return response()->json([
+                'success' => false,
+                'paid' => false,
+                'message' => $check['message'],
+            ], 503);
         }
 
-        // 2. Secondary fallback: Direct NBC Bakong Open API (if BAKONG_API_TOKEN is set)
-        if (!$isPaid && $bakongToken && $md5) {
-            try {
-                $response = Http::withToken($bakongToken)
-                    ->timeout(4)
-                    ->post('https://api-bakong.nbc.gov.kh/v1/check_transaction_by_md5', [
-                        'md5' => $md5,
-                    ]);
+        if ($check['paid']) {
+            $txData = $check['data'];
 
-                if ($response->successful()) {
-                    $json = $response->json();
-                    if (($json['responseCode'] ?? 1) === 0 && !empty($json['data'])) {
-                        $isPaid = true;
-                        $txData = $json['data'];
-                    }
-                }
-            } catch (\Throwable $e) {
-                // Ignore external connection timeout
-            }
-        }
-
-        // ONLY approve if Bakong network genuinely confirmed the transaction
-        if ($isPaid) {
             $order->update([
                 'payment_status' => 'paid',
                 'status' => 'confirmed',
             ]);
 
-            $payment = $order->payments()->latest()->first();
             if ($payment) {
                 $payload = $payment->payload ?? [];
-                if ($txData) {
-                    $payload['bakong_transaction'] = $txData;
-                }
+                $payload['md5'] = $md5;
+                $payload['bakong_transaction'] = $txData;
                 $payload['verified_at'] = now()->toIso8601String();
                 $payment->update([
                     'status' => 'paid',
@@ -182,10 +157,10 @@ class OrderController extends Controller
                     'transaction_id' => 'KHQR-' . strtoupper(Str::random(8)),
                     'provider' => 'khqr',
                     'amount' => $order->total_amount,
-                    'currency' => 'USD',
+                    'currency' => (string) ($txData['currency'] ?? 'USD'),
                     'status' => 'paid',
                     'payload' => [
-                        'provider' => 'Bakong KHQR',
+                        'provider' => 'Official NBC Bakong KHQR',
                         'md5' => $md5,
                         'verified_at' => now()->toIso8601String(),
                         'bakong_transaction' => $txData,
@@ -196,7 +171,7 @@ class OrderController extends Controller
             $payer = $txData['fromAccountId'] ?? 'Customer';
             $order->statusHistories()->create([
                 'status' => 'confirmed',
-                'notes' => "Payment verified via Bakong KHQR network (Payer: {$payer}).",
+                'notes' => "Payment verified via Official NBC Bakong Open API (Payer: {$payer}).",
             ]);
 
             return response()->json([
@@ -207,11 +182,10 @@ class OrderController extends Controller
             ]);
         }
 
-        // If Bakong has NOT confirmed payment yet, remain pending
         return response()->json([
             'success' => true,
             'paid' => false,
-            'message' => 'Payment has not been received yet. Please complete the bank transfer.',
+            'message' => $check['message'],
             'data' => $order,
         ]);
     }
@@ -220,7 +194,7 @@ class OrderController extends Controller
     {
         $order = Order::where('order_number', $orderNumber)->first();
         if (!$order && is_numeric($orderNumber)) {
-            $order = Order::where('id', (int)$orderNumber)->first();
+            $order = Order::where('id', (int) $orderNumber)->first();
         }
 
         if (!$order) {
@@ -230,43 +204,50 @@ class OrderController extends Controller
             ], 404);
         }
 
-        $currency = $request->input('currency', 'USD');
-        $amount = $currency === 'KHR'
-            ? round($order->total_amount * 4100)
-            : round((float)$order->total_amount, 2);
+        $currency = strtoupper((string) $request->input('currency', 'USD')) === 'KHR' ? 'KHR' : 'USD';
 
         try {
-            $response = Http::timeout(6)->post('https://lorndavid.online/api/v1/khqr/generate', [
-                'accountId' => 'sophea_sreng2@bkrt',
-                'merchantName' => 'PhoneHub',
-                'amount' => $amount,
-                'currency' => $currency,
-                'billNumber' => $order->order_number,
-            ]);
+            $khqr = $this->bakongService->generateIndividualKhqr(
+                (float) $order->total_amount,
+                $order->order_number,
+                $currency,
+                withDeeplink: true
+            );
 
-            if ($response->successful()) {
-                $data = $response->json();
-
-                $payment = $order->payments()->latest()->first();
-                if ($payment) {
-                    $payload = $payment->payload ?? [];
-                    $payload['md5'] = $data['md5'] ?? null;
-                    $payload['qr_string'] = $data['qrString'] ?? $data['qr'] ?? null;
-                    $payment->update(['payload' => $payload]);
+            $payment = $order->payments()->latest()->first();
+            if ($payment) {
+                $payload = $payment->payload ?? [];
+                $payload['provider'] = 'Official NBC Bakong KHQR';
+                $payload['account_name'] = $khqr['merchantName'];
+                $payload['account_number'] = $khqr['accountId'];
+                $payload['bakong_id'] = $khqr['accountId'];
+                $payload['md5'] = $khqr['md5'];
+                $payload['qr_string'] = $khqr['qrString'];
+                $payload['khqr_payload'] = $khqr['qrString'];
+                $payload['expires_at'] = $khqr['expiresAt'];
+                if (!empty($khqr['deeplink'])) {
+                    $payload['deeplink'] = $khqr['deeplink'];
                 }
-
-                return response()->json([
-                    'success' => true,
-                    'data' => $data,
+                $payment->update([
+                    'currency' => $khqr['currency'],
+                    'payload' => $payload,
                 ]);
             }
-        } catch (\Throwable $e) {
-            // Ignore
-        }
 
-        return response()->json([
-            'success' => false,
-            'message' => 'Unable to generate KHQR from gateway.',
-        ], 500);
+            return response()->json([
+                'success' => true,
+                'data' => $khqr,
+            ]);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to generate official Bakong KHQR.',
+            ], 500);
+        }
     }
 }

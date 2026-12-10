@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Coupon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AdminCouponController extends Controller
 {
@@ -27,12 +28,17 @@ class AdminCouponController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $code = $request->input('code');
+        if (is_string($code)) {
+            $request->merge(['code' => strtoupper(trim($code))]);
+        }
+
         $validated = $request->validate([
             'code' => 'required|string|unique:coupons,code|max:50',
-            'type' => 'required|in:fixed,percentage',
-            'value' => 'required|numeric|min:0.01',
+            'type' => ['required', Rule::in(['fixed', 'percentage', Coupon::TYPE_FREE_SHIPPING])],
+            'value' => 'exclude_if:type,free_shipping|required|numeric|min:0.01',
             'min_spend' => 'nullable|numeric|min:0',
-            'max_discount' => 'nullable|numeric|min:0',
+            'max_discount' => 'exclude_if:type,free_shipping|nullable|numeric|min:0',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'usage_limit' => 'nullable|integer|min:1',
@@ -41,7 +47,8 @@ class AdminCouponController extends Controller
         ]);
 
         $coupon = Coupon::create(array_merge($validated, [
-            'code' => strtoupper($validated['code']),
+            'value' => $validated['value'] ?? 0,
+            'per_user_limit' => $validated['per_user_limit'] ?? 1,
             'is_active' => $validated['is_active'] ?? true,
         ]));
 

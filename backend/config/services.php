@@ -39,4 +39,20 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID', '768009154981-5jsg5cqo3l1dgfloqg1pbnb5m4ujs54p.apps.googleusercontent.com'),
     ],
 
+    'bakong' => [
+        'api_base_url' => rtrim((string) env('BAKONG_API_BASE_URL', 'https://api-bakong.nbc.gov.kh'), '/'),
+        'token' => env('BAKONG_API_TOKEN', ''),
+        'account_id' => env('BAKONG_ACCOUNT_ID', ''),
+        'merchant_name' => env('BAKONG_MERCHANT_NAME', 'PhoneHub'),
+        'merchant_city' => env('BAKONG_MERCHANT_CITY', 'Phnom Penh'),
+        'store_label' => env('BAKONG_STORE_LABEL', 'PhoneHub'),
+        'terminal_label' => env('BAKONG_TERMINAL_LABEL', 'Mobile App'),
+        'mobile_number' => env('BAKONG_MOBILE_NUMBER', ''),
+        'usd_to_khr_rate' => (int) env('BAKONG_USD_TO_KHR_RATE', 4100),
+        'expiry_minutes' => (int) env('BAKONG_EXPIRY_MINUTES', 15),
+        'app_name' => env('BAKONG_APP_NAME', 'PhoneHub'),
+        'app_icon_url' => env('BAKONG_APP_ICON_URL', ''),
+        'callback_url' => env('BAKONG_CALLBACK_URL', 'phonehub://payment/callback'),
+    ],
+
 ];

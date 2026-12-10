@@ -51,9 +51,25 @@ class Cart extends Model
     public function getShippingFeeAttribute(): float
     {
         $subtotal = $this->subtotal;
-        if ($subtotal <= 0) return 0.00;
-        // Free shipping on orders over $500
-        return $subtotal >= 500 ? 0.00 : 15.00;
+        if ($subtotal <= 0) {
+            return 0.00;
+        }
+
+        if ($this->coupon?->type === Coupon::TYPE_FREE_SHIPPING &&
+            $this->coupon->isValidFor($this->user_id, $subtotal)['valid']) {
+            return 0.00;
+        }
+
+        return self::calculateShippingFee($subtotal);
+    }
+
+    public static function calculateShippingFee(float $subtotal, string $method = 'standard'): float
+    {
+        return match ($method) {
+            'express' => 25.00,
+            'pickup' => 0.00,
+            default => $subtotal >= 500 ? 0.00 : 15.00,
+        };
     }
 
     public function getTaxAmountAttribute(): float

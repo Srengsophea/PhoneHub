@@ -122,7 +122,7 @@ export interface Product {
 export interface Coupon {
   id: number;
   code: string;
-  type: 'fixed' | 'percentage';
+  type: 'fixed' | 'percentage' | 'free_shipping';
   value: Money;
   min_spend?: Money | null;
   max_discount?: Money | null;

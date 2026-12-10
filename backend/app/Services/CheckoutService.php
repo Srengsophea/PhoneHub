@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Models\Cart;
+use App\Models\Coupon;
 use App\Models\CouponUsage;
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\User;
 use App\Services\Payment\PaymentManager;
 use Exception;
@@ -42,12 +42,6 @@ class CheckoutService
         ?string $customerNotes = null,
         array $paymentData = []
     ): array {
-        $cart->load(['items.product', 'items.variant', 'coupon']);
-
-        if ($cart->items->isEmpty()) {
-            throw new Exception("Cannot checkout with an empty cart.");
-        }
-
         return DB::transaction(function () use (
             $user,
             $cart,
@@ -57,6 +51,14 @@ class CheckoutService
             $customerNotes,
             $paymentData
         ) {
+            $cart = Cart::query()->lockForUpdate()->findOrFail($cart->id);
+            $coupon = $cart->coupon()->lockForUpdate()->first();
+            $cart->load(['items.product', 'items.variant']);
+
+            if ($cart->items->isEmpty()) {
+                throw new Exception('Cannot checkout with an empty cart.');
+            }
+
             // 1. Prepare items and check live pricing and stock
             $orderItemsData = [];
             $itemsForInventory = [];
@@ -92,21 +94,25 @@ class CheckoutService
             }
 
             // 2. Calculate discount, shipping, tax
-            $discountAmount = 0;
+            $discountAmount = 0.00;
+            $shippingDiscount = 0.00;
+            $shippingFee = Cart::calculateShippingFee($calculatedSubtotal, $shippingMethod);
             $couponCode = null;
-            if ($cart->coupon) {
-                $validation = $cart->coupon->isValidFor($user, $calculatedSubtotal);
+            if ($coupon) {
+                $validation = $coupon->isValidFor($user->id, $calculatedSubtotal);
+                $freeShipping = $coupon->type === Coupon::TYPE_FREE_SHIPPING;
+                if ($freeShipping && !$validation['valid']) {
+                    throw new Exception($validation['message']);
+                }
+
                 if ($validation['valid']) {
-                    $discountAmount = $cart->coupon->calculateDiscount($calculatedSubtotal);
-                    $couponCode = $cart->coupon->code;
+                    $discountAmount = $coupon->calculateDiscount($calculatedSubtotal);
+                    $shippingDiscount = $freeShipping ? $shippingFee : 0.00;
+                    $couponCode = $coupon->code;
                 }
             }
 
-            $shippingFee = match ($shippingMethod) {
-                'express' => 25.00,
-                'pickup' => 0.00,
-                default => ($calculatedSubtotal >= 500 ? 0.00 : 15.00),
-            };
+            $shippingFee -= $shippingDiscount;
 
             $taxAmount = 0.00;
             $totalAmount = max(0.00, round($calculatedSubtotal - $discountAmount + $shippingFee + $taxAmount, 2));
@@ -141,14 +147,15 @@ class CheckoutService
             $this->inventoryService->deductStock($itemsForInventory, $order->id, $user->id);
 
             // 7. Track coupon usage
-            if ($cart->coupon && $discountAmount > 0) {
+            $couponSavings = $discountAmount + $shippingDiscount;
+            if ($coupon && $couponSavings > 0) {
                 CouponUsage::create([
-                    'coupon_id' => $cart->coupon->id,
+                    'coupon_id' => $coupon->id,
                     'user_id' => $user->id,
                     'order_id' => $order->id,
-                    'discount_amount' => $discountAmount,
+                    'discount_amount' => $couponSavings,
                 ]);
-                $cart->coupon->increment('used_count');
+                $coupon->increment('used_count');
             }
 
             // 8. Order status history
