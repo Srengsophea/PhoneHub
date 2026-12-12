@@ -332,14 +332,31 @@ export function ProductDetailPage() {
     selectedVariant ||
     product.variants?.[0];
 
-  const currentPrice =
-    activeVariant?.sale_price ?? activeVariant?.price ?? product.sale_price ?? product.base_price;
+  const baseProductPrice = Number(product.base_price || 0);
+  const productSalePrice = product.sale_price != null ? Number(product.sale_price) : null;
+  const hasProductDiscount =
+    productSalePrice !== null && productSalePrice > 0 && productSalePrice < baseProductPrice;
 
-  const originalPrice = activeVariant?.sale_price
-    ? activeVariant.price
-    : product.sale_price
-    ? product.base_price
-    : null;
+  let currentPrice: number;
+  let originalPrice: number | null = null;
+
+  if (activeVariant) {
+    const vPrice = Number(activeVariant.price || 0);
+    const vSale = activeVariant.sale_price != null ? Number(activeVariant.sale_price) : null;
+    if (vSale !== null && vSale > 0 && vSale < vPrice) {
+      currentPrice = vSale;
+      originalPrice = vPrice;
+    } else if (hasProductDiscount) {
+      const discount = baseProductPrice - productSalePrice!;
+      currentPrice = Math.max(0.01, Number((vPrice - discount).toFixed(2)));
+      originalPrice = vPrice > currentPrice ? vPrice : null;
+    } else {
+      currentPrice = vPrice;
+    }
+  } else {
+    currentPrice = hasProductDiscount ? productSalePrice! : baseProductPrice;
+    originalPrice = hasProductDiscount ? baseProductPrice : null;
+  }
 
   const totalPrice = Number(currentPrice || 0) * quantity;
   const totalOriginalPrice = originalPrice ? Number(originalPrice) * quantity : null;

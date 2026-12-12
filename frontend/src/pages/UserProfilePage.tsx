@@ -46,6 +46,7 @@ export function UserProfilePage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [verifyingOrder, setVerifyingOrder] = useState<string | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState<string | null>(null);
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<Order | null>(null);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
 
@@ -284,8 +285,37 @@ export function UserProfilePage() {
   };
 
   const handleOpenInvoice = (order: Order) => {
+    if (order.payment_status !== 'paid') {
+      toast.error('Invoice is available only after payment is completed.');
+      return;
+    }
     setSelectedInvoiceOrder(order);
     setInvoiceModalOpen(true);
+  };
+
+  const handleCancelOrder = async (order: Order) => {
+    if (order.status !== 'pending' || order.payment_status === 'paid') return;
+    if (!confirm(`Cancel unpaid order ${order.order_number}? This action cannot be undone.`)) {
+      return;
+    }
+    setCancellingOrder(order.order_number);
+    try {
+      const res = await api.post(`/orders/${encodeURIComponent(order.order_number)}/cancel`);
+      const updated = res.data?.data;
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.order_number === order.order_number
+            ? { ...item, ...(updated || {}), status: 'cancelled', payment_status: 'cancelled' }
+            : item
+        )
+      );
+      updateLocalOrderStatus(order.order_number, 'cancelled', 'cancelled');
+      toast.success('Order cancelled successfully.');
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not cancel this order.'));
+    } finally {
+      setCancellingOrder(null);
+    }
   };
 
   const handleOpenReview = (orderNumber: string, item: OrderItem) => {
@@ -677,9 +707,9 @@ export function UserProfilePage() {
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-2">
-                            {/* VERIFY PAYMENT BUTTON IF PENDING */}
-                            {!isPaid && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {/* VERIFY PAYMENT BUTTON IF PENDING & NOT CANCELLED */}
+                            {!isPaid && o.status !== 'cancelled' && (
                               <Button
                                 type="button"
                                 size="sm"
@@ -692,17 +722,34 @@ export function UserProfilePage() {
                               </Button>
                             )}
 
-                            {/* PRINT INVOICE BUTTON */}
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleOpenInvoice(o)}
-                              className="gap-1.5 rounded-md text-xs font-bold border-zinc-300 hover:border-zinc-950 hover:bg-zinc-50"
-                            >
-                              <Printer className="h-3.5 w-3.5 text-zinc-700" />
-                              <span>Print Invoice (PDF)</span>
-                            </Button>
+                            {/* CANCEL ORDER BUTTON IF PENDING & UNPAID */}
+                            {o.status === 'pending' && !isPaid && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleCancelOrder(o)}
+                                loading={cancellingOrder === o.order_number}
+                                className="gap-1.5 rounded-md text-xs font-bold border-red-200 text-red-600 hover:border-red-400 hover:bg-red-50"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                <span>Cancel Order</span>
+                              </Button>
+                            )}
+
+                            {/* PRINT INVOICE BUTTON (ONLY WHEN PAID) */}
+                            {isPaid && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenInvoice(o)}
+                                className="gap-1.5 rounded-md text-xs font-bold border-zinc-300 hover:border-zinc-950 hover:bg-zinc-50"
+                              >
+                                <Printer className="h-3.5 w-3.5 text-zinc-700" />
+                                <span>Print Invoice (PDF)</span>
+                              </Button>
+                            )}
 
                             {/* TRACK ORDER BUTTON */}
                             <Link to={`/orders/track/${encodeURIComponent(o.order_number)}`}>

@@ -193,7 +193,7 @@ export type OrderStatus =
   | 'cancelled'
   | 'refunded';
 
-export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded' | 'cancelled';
 export type PaymentMethod = 'cod' | 'bank_transfer' | 'stripe' | string;
 
 export interface OrderItem {

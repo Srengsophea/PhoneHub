@@ -68,9 +68,7 @@ class CheckoutService
                 $product = $cartItem->product;
                 $variant = $cartItem->variant;
 
-                $unitPrice = $variant
-                    ? ($variant->sale_price ?? $variant->price)
-                    : ($product->sale_price ?? $product->base_price);
+                $unitPrice = $product->effectiveVariantPrice($variant);
 
                 $itemSubtotal = round($unitPrice * $cartItem->quantity, 2);
                 $calculatedSubtotal += $itemSubtotal;

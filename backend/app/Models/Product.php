@@ -103,4 +103,33 @@ class Product extends Model
     {
         return $query->where('is_bestseller', true);
     }
+
+    /**
+     * Resolve effective selling price for a product/variant, inheriting any
+     * product-level discount when a variant does not define its own sale_price.
+     */
+    public function effectiveVariantPrice(?ProductVariant $variant = null): float
+    {
+        $basePrice = (float) $this->base_price;
+        $productSale = $this->sale_price !== null ? (float) $this->sale_price : null;
+        $hasProductDiscount = $productSale !== null && $productSale > 0 && $productSale < $basePrice;
+
+        if (!$variant) {
+            return $hasProductDiscount ? $productSale : $basePrice;
+        }
+
+        $variantPrice = (float) $variant->price;
+        $variantSale = $variant->sale_price !== null ? (float) $variant->sale_price : null;
+
+        if ($variantSale !== null && $variantSale > 0 && $variantSale < $variantPrice) {
+            return $variantSale;
+        }
+
+        if ($hasProductDiscount) {
+            $discountAmount = $basePrice - $productSale;
+            return round(max(0.01, $variantPrice - $discountAmount), 2);
+        }
+
+        return $variantPrice;
+    }
 }

@@ -101,6 +101,29 @@ export function OrderTrackingPage() {
   };
 
   const [verifying, setVerifying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  const handleCancelOrder = async () => {
+    if (!order || order.status !== 'pending' || order.payment_status === 'paid') return;
+    if (!confirm(`Cancel unpaid order ${order.order_number}? This action cannot be undone.`)) {
+      return;
+    }
+    setCancelling(true);
+    try {
+      const res = await api.post(`/orders/${encodeURIComponent(order.order_number)}/cancel`);
+      const updated = res.data?.data;
+      setOrder((prev) =>
+        prev ? { ...prev, ...(updated || {}), status: 'cancelled', payment_status: 'cancelled' } : null
+      );
+      updateLocalOrderStatus(order.order_number, 'cancelled', 'cancelled');
+      toast.success('Order cancelled successfully.');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'Please sign in to cancel this order.';
+      toast.error(msg);
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const handleVerifyPayment = async () => {
     if (!order) return;
@@ -204,20 +227,26 @@ export function OrderTrackingPage() {
               <Check className="h-5 w-5 stroke-[3]" />
             </div>
             <div>
-              <h3 className="font-extrabold text-zinc-950 text-sm sm:text-base">Order Placed Successfully!</h3>
+              <h3 className="font-extrabold text-zinc-950 text-sm sm:text-base">
+                {order.payment_status === 'paid' ? 'Payment Successful!' : 'Order Placed Successfully!'}
+              </h3>
               <p className="text-xs text-zinc-600 mt-0.5">
-                Thank you for your purchase. Your official manufacturer warranty invoice is ready to download.
+                {order.payment_status === 'paid'
+                  ? 'Thank you for your purchase. Your official manufacturer warranty invoice is ready to download.'
+                  : 'Complete payment to unlock your official invoice, or cancel while pending.'}
               </p>
             </div>
           </div>
-          <Button
-            type="button"
-            onClick={() => printOrderInvoice(order)}
-            className="gap-2 bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold rounded-lg px-4 py-2 shrink-0 shadow-sm"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Download Invoice (PDF)</span>
-          </Button>
+          {order.payment_status === 'paid' && (
+            <Button
+              type="button"
+              onClick={() => printOrderInvoice(order)}
+              className="gap-2 bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold rounded-lg px-4 py-2 shrink-0 shadow-sm"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>Download Invoice (PDF)</span>
+            </Button>
+          )}
         </div>
       )}
 
@@ -245,17 +274,31 @@ export function OrderTrackingPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => printOrderInvoice(order)}
-                className="gap-1.5 rounded-md text-xs font-bold border-zinc-300 hover:border-zinc-950 hover:bg-zinc-50"
-              >
-                <Printer className="h-3.5 w-3.5 text-zinc-700" />
-                <span>Print Invoice (PDF)</span>
-              </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              {order.payment_status === 'paid' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => printOrderInvoice(order)}
+                  className="gap-1.5 rounded-md text-xs font-bold border-zinc-300 hover:border-zinc-950 hover:bg-zinc-50"
+                >
+                  <Printer className="h-3.5 w-3.5 text-zinc-700" />
+                  <span>Print Invoice (PDF)</span>
+                </Button>
+              )}
+              {order.status === 'pending' && order.payment_status !== 'paid' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCancelOrder}
+                  loading={cancelling}
+                  className="gap-1.5 rounded-md text-xs font-bold border-red-200 text-red-600 hover:border-red-400 hover:bg-red-50"
+                >
+                  <span>Cancel Order</span>
+                </Button>
+              )}
               <Badge tone={orderStatusTone(order.status)} dot>
                 {statusLabel(order.status)}
               </Badge>

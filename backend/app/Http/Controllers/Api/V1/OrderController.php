@@ -6,14 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Review;
 use App\Services\BakongKhqrService;
+use App\Services\InventoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 class OrderController extends Controller
 {
-    public function __construct(protected BakongKhqrService $bakongService) {}
+    public function __construct(
+        protected BakongKhqrService $bakongService,
+        protected InventoryService $inventoryService,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -105,6 +110,13 @@ class OrderController extends Controller
             ], 404);
         }
 
+        if ($order->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This order has been cancelled and cannot be paid.',
+            ], 422);
+        }
+
         if ($order->payment_status === 'paid') {
             return response()->json([
                 'success' => true,
@@ -112,6 +124,14 @@ class OrderController extends Controller
                 'message' => 'Payment has been confirmed.',
                 'data' => $order->fresh(['items.product.primaryImage', 'statusHistories', 'payments']),
             ]);
+        }
+
+        if ($order->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'paid' => false,
+                'message' => 'This order has been cancelled and can no longer be paid.',
+            ], 422);
         }
 
         $payment = $order->payments()->latest()->first();
@@ -204,6 +224,13 @@ class OrderController extends Controller
             ], 404);
         }
 
+        if ($order->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This order has been cancelled and cannot be paid.',
+            ], 422);
+        }
+
         $currency = strtoupper((string) $request->input('currency', 'USD')) === 'KHR' ? 'KHR' : 'USD';
 
         try {
@@ -249,5 +276,99 @@ class OrderController extends Controller
                 'message' => 'Unable to generate official Bakong KHQR.',
             ], 500);
         }
+    }
+
+    /**
+     * Allow the order owner (or admin) to cancel a pending, unpaid order
+     * and automatically restore reserved variant stock.
+     */
+    public function cancel(Request $request, string $orderNumber): JsonResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'reason' => 'nullable|string|max:500',
+        ]);
+
+        return DB::transaction(function () use ($user, $orderNumber, $validated) {
+            $query = Order::where('order_number', $orderNumber);
+            if (is_numeric($orderNumber)) {
+                $query->orWhere('id', (int) $orderNumber);
+            }
+
+            /** @var Order|null $order */
+            $order = $query->lockForUpdate()->with('items')->first();
+
+            if (!$order) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Order #{$orderNumber} was not found.",
+                ], 404);
+            }
+
+            if ($order->user_id !== $user->id && !$user->isAdmin()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not authorized to cancel this order.',
+                ], 403);
+            }
+
+            if ($order->status === 'cancelled') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This order has already been cancelled.',
+                ], 422);
+            }
+
+            if ($order->payment_status === 'paid') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Paid orders cannot be cancelled. Please contact PhoneHub support for assistance.',
+                ], 422);
+            }
+
+            if ($order->status !== 'pending') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Only pending unpaid orders can be cancelled.',
+                ], 422);
+            }
+
+            $reason = trim((string) ($validated['reason'] ?? ''));
+            $notes = $reason !== ''
+                ? "Cancelled by customer: {$reason}"
+                : 'Cancelled by customer before payment.';
+
+            $order->addStatusHistory('cancelled', $notes, $user->id);
+            $order->update(['payment_status' => 'cancelled']);
+
+            $order->payments()
+                ->where('status', 'pending')
+                ->update(['status' => 'cancelled']);
+
+            $itemsForRestock = $order->items->map(fn ($item) => [
+                'product_id' => $item->product_id,
+                'variant_id' => $item->variant_id,
+                'quantity' => $item->quantity,
+            ])->toArray();
+
+            if (!empty($itemsForRestock)) {
+                $this->inventoryService->restoreStock(
+                    $itemsForRestock,
+                    $order->id,
+                    $user->id,
+                    'cancellation'
+                );
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Order cancelled successfully.',
+                'data' => $order->fresh([
+                    'items.product.primaryImage',
+                    'statusHistories',
+                    'payments',
+                ]),
+            ]);
+        });
     }
 }

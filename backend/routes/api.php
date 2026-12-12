@@ -85,6 +85,7 @@ Route::prefix('v1')->group(function () {
         // Orders
         Route::get('/orders', [OrderController::class, 'index']);
         Route::get('/orders/{id}', [OrderController::class, 'show']);
+        Route::post('/orders/{orderNumber}/cancel', [OrderController::class, 'cancel']);
 
         // Wishlist
         Route::get('/wishlist', [WishlistController::class, 'index']);

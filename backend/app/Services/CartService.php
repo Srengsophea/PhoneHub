@@ -41,7 +41,7 @@ class CartService
         }
 
         if ($variant) {
-            $price = $variant->sale_price ?? $variant->price;
+            $price = $product->effectiveVariantPrice($variant);
 
             if ($variant->stock <= 0) {
                 throw new Exception('This option is currently out of stock.');
