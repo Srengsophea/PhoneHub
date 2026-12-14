@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Review;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -117,7 +119,7 @@ class ProductController extends Controller
         ]);
     }
 
-    public function show(string $slug): JsonResponse
+    public function show(Request $request, string $slug): JsonResponse
     {
         $product = Product::active()
             ->where('slug', $slug)
@@ -143,10 +145,39 @@ class ProductController extends Controller
             ->limit(4)
             ->get();
 
+        $canReview = false;
+        $hasReviewed = false;
+        $eligibleOrderItemId = null;
+
+        if ($user = $request->user('sanctum')) {
+            $hasReviewed = Review::where('user_id', $user->id)
+                ->where('product_id', $product->id)
+                ->exists();
+
+            if (!$hasReviewed) {
+                $eligibleItem = OrderItem::whereHas('order', function ($q) use ($user) {
+                    $q->where('user_id', $user->id)
+                      ->where('status', 'delivered');
+                })
+                    ->where('product_id', $product->id)
+                    ->whereDoesntHave('review')
+                    ->latest('id')
+                    ->first();
+
+                if ($eligibleItem) {
+                    $canReview = true;
+                    $eligibleOrderItemId = $eligibleItem->id;
+                }
+            }
+        }
+
         return response()->json([
             'success' => true,
             'data' => $product,
             'similar_products' => $similarProducts,
+            'can_review' => $canReview,
+            'has_reviewed' => $hasReviewed,
+            'eligible_order_item_id' => $eligibleOrderItemId,
         ]);
     }
 

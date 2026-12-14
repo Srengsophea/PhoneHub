@@ -78,6 +78,7 @@ class OrderController extends Controller
         $order = Order::where('order_number', $orderNumber)
             ->with([
                 'items.product.primaryImage',
+                'items.review',
                 'statusHistories',
                 'payments',
             ])

@@ -49,7 +49,7 @@ return [
         'terminal_label' => env('BAKONG_TERMINAL_LABEL', 'Mobile App'),
         'mobile_number' => env('BAKONG_MOBILE_NUMBER', ''),
         'usd_to_khr_rate' => (int) env('BAKONG_USD_TO_KHR_RATE', 4100),
-        'expiry_minutes' => (int) env('BAKONG_EXPIRY_MINUTES', 15),
+        'expiry_minutes' => (int) env('BAKONG_EXPIRY_MINUTES', 5),
         'app_name' => env('BAKONG_APP_NAME', 'PhoneHub'),
         'app_icon_url' => env('BAKONG_APP_ICON_URL', ''),
         'callback_url' => env('BAKONG_CALLBACK_URL', 'phonehub://payment/callback'),

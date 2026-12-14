@@ -23,9 +23,12 @@ import { isStaff } from '@/lib/format';
 import { NavbarSearch } from './NavbarSearch';
 import { CartDrawer } from './CartDrawer';
 import { AuthModal } from './AuthModal';
+import { LanguageToggle } from './LanguageToggle';
+import { useT } from '@/stores/i18n';
 
 export function Navbar() {
   const navigate = useNavigate();
+  const t = useT();
   const { user, logout, openAuthModal } = useAuth();
   const { setOpen: setCartOpen, count: cartCount } = useCart();
   const { ids: wishlistIds } = useWishlist();
@@ -45,9 +48,9 @@ export function Navbar() {
   }, [userDropdown]);
 
   const navLinks = [
-    { label: 'Store', to: '/products' },
-    { label: 'Brands', to: '/brands' },
-    { label: 'Track Order', to: '/orders/track' },
+    { label: t('store'), to: '/products' },
+    { label: t('brands'), to: '/brands' },
+    { label: t('trackOrder'), to: '/orders/track' },
   ];
 
   return (
@@ -86,6 +89,9 @@ export function Navbar() {
 
           {/* Right Action Icons */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {/* Language Switcher (EN / ខ្មែរ) */}
+            <LanguageToggle className="hidden sm:inline-flex mr-0.5" />
+
             {/* Mobile Search Toggle Button */}
             <button
               type="button"
@@ -174,7 +180,7 @@ export function Navbar() {
                       className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 transition"
                     >
                       <UserIcon className="h-4 w-4 text-zinc-400" />
-                      My Account & Orders
+                      {t('myAccount')}
                     </Link>
 
                     <button
@@ -183,7 +189,7 @@ export function Navbar() {
                       className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 text-left transition"
                     >
                       <LogOut className="h-4 w-4" />
-                      Sign Out
+                      {t('signOut')}
                     </button>
                   </div>
                 )}
@@ -194,7 +200,7 @@ export function Navbar() {
                 onClick={() => openAuthModal('login')}
                 className="hidden sm:inline-flex items-center justify-center rounded-md bg-zinc-950 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-zinc-800 transition shadow-2xs"
               >
-                Sign In
+                {t('signIn')}
               </button>
             )}
 
@@ -335,6 +341,12 @@ export function Navbar() {
                   <ChevronRight className="h-4 w-4 text-zinc-400" />
                 </Link>
               ))}
+            </div>
+
+            {/* 3b. Language Switcher */}
+            <div className="flex items-center justify-between pt-2 border-t border-zinc-100 px-1">
+              <span className="text-xs font-bold text-zinc-700">{t('language')}</span>
+              <LanguageToggle />
             </div>
 
             {/* 4. Store Guarantee Footer */}

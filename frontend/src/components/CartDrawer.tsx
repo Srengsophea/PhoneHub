@@ -1,5 +1,6 @@
 import { Drawer, Button } from './ui';
 import { useCart } from '@/stores/cart';
+import { useT } from '@/stores/i18n';
 import { formatPrice, productImage, cartItemPricing } from '@/lib/format';
 import { Trash2, Plus, Minus, ArrowRight, ShoppingBag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +8,7 @@ import toast from 'react-hot-toast';
 
 export function CartDrawer() {
   const navigate = useNavigate();
+  const t = useT();
   const { cart, open, setOpen, update, remove, pendingItemIds } = useCart();
 
   const handleCheckout = () => {
@@ -31,7 +33,7 @@ export function CartDrawer() {
       title={
         <div className="flex items-center gap-2">
           <ShoppingBag className="h-5 w-5 text-zinc-900" />
-          <span>Shopping Cart ({cart.items.length})</span>
+          <span>{t('shoppingCart')} ({cart.items.length})</span>
         </div>
       }
       footer={
@@ -51,7 +53,7 @@ export function CartDrawer() {
                 </>
               )}
               <div className="flex justify-between text-zinc-500">
-                <span>Subtotal</span>
+                <span>{t('subtotal')}</span>
                 <span className="font-medium text-zinc-900">{formatPrice(cart.subtotal)}</span>
               </div>
               {Number(cart.discount_amount) > 0 && (
@@ -67,7 +69,7 @@ export function CartDrawer() {
                 </div>
               )}
               <div className="flex justify-between text-zinc-500">
-                <span>Shipping</span>
+                <span>{t('shipping')}</span>
                 <span
                   className={`font-medium ${
                     Number(cart.shipping_fee) === 0 || cart.coupon?.type === 'free_shipping'
@@ -81,13 +83,13 @@ export function CartDrawer() {
                 </span>
               </div>
               <div className="flex justify-between pt-2 border-t border-zinc-100 text-base font-bold text-zinc-900">
-                <span>Total</span>
+                <span>{t('total')}</span>
                 <span>{formatPrice(cart.total_amount)}</span>
               </div>
             </div>
 
             <Button onClick={handleCheckout} className="w-full justify-between" size="lg">
-              <span>Proceed to Checkout</span>
+              <span>{t('proceedCheckout')}</span>
               <ArrowRight className="h-4 w-4" />
             </Button>
           </div>

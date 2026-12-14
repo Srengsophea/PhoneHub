@@ -47,7 +47,7 @@ class BakongKhqrService
 
     public function expiryMinutes(): int
     {
-        $minutes = (int) config('services.bakong.expiry_minutes', 15);
+        $minutes = (int) config('services.bakong.expiry_minutes', 5);
         return $minutes > 0 ? $minutes : 15;
     }
 

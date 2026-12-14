@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { X, CheckCircle, Clock, ShieldCheck, Copy, Smartphone, RefreshCw, Loader2, Sparkles, Printer, ArrowRight, Download } from 'lucide-react';
-import { generateKHQR, type GeneratedKHQR } from '@/lib/khqr';
+import { X, CheckCircle, Clock, ShieldCheck, Smartphone, RefreshCw, Loader2, Sparkles, Printer, ArrowRight, Download } from 'lucide-react';
+import { type GeneratedKHQR } from '@/lib/khqr';
 import { formatPrice } from '@/lib/format';
 import { Button } from './ui';
 import api from '@/lib/api';
@@ -18,21 +18,17 @@ interface KHQRModalProps {
 
 export function KHQRModal({ isOpen, onClose, onSuccess, khqrData: initialKhqrData, order }: KHQRModalProps) {
   const [khqrData, setKhqrData] = useState<GeneratedKHQR | null>(initialKhqrData);
-  const [currency, setCurrency] = useState<'USD' | 'KHR'>('USD');
-  const [timeLeft, setTimeLeft] = useState(15 * 60);
+  const [timeLeft, setTimeLeft] = useState(5 * 60);
   const [checking, setChecking] = useState(false);
   const [paid, setPaid] = useState(false);
 
   useEffect(() => {
     setKhqrData(initialKhqrData);
-    if (initialKhqrData?.currency) {
-      setCurrency(initialKhqrData.currency);
-    }
   }, [initialKhqrData]);
 
   useEffect(() => {
     if (!isOpen || !khqrData) return;
-    setTimeLeft(15 * 60);
+    setTimeLeft(5 * 60);
     setPaid(false);
 
     const timer = setInterval(() => {
@@ -86,21 +82,9 @@ export function KHQRModal({ isOpen, onClose, onSuccess, khqrData: initialKhqrDat
 
   if (!isOpen || !khqrData) return null;
 
-  const handleCurrencyChange = async (newCurrency: 'USD' | 'KHR') => {
-    if (newCurrency === currency) return;
-    setCurrency(newCurrency);
-    const regenerated = await generateKHQR(khqrData.amountUsd, khqrData.billNumber, newCurrency);
-    setKhqrData(regenerated);
-  };
-
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
   const timeFormatted = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
-
-  const handleCopyAccount = () => {
-    navigator.clipboard.writeText(khqrData.bakongId);
-    toast.success('Bakong Account ID copied to clipboard!');
-  };
 
   const handleConfirmPaid = async () => {
     if (!khqrData) return;
@@ -196,72 +180,66 @@ export function KHQRModal({ isOpen, onClose, onSuccess, khqrData: initialKhqrDat
             </div>
           ) : (
             <>
-              {/* Receiver & Amount Info */}
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 text-zinc-700 text-xs font-semibold">
-                  <span className="text-zinc-500">Merchant:</span>
-                  <span className="font-bold text-zinc-900">{khqrData.merchantName}</span>
+              {/* Official Bakong KHQR Card */}
+              <div className="mx-auto w-full max-w-[300px] rounded-2xl border border-zinc-200 bg-white shadow-lg overflow-hidden text-left">
+                {/* Official KHQR Red Header */}
+                <div className="bg-[#E12326] h-12 flex items-center justify-center">
+                  <svg viewBox="0 0 88 24" className="h-5 w-auto" fill="none" stroke="white" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="2" y1="2" x2="2" y2="22" />
+                    <line x1="14" y1="2" x2="3" y2="12" />
+                    <line x1="3" y1="12" x2="14" y2="22" />
+                    <line x1="23" y1="2" x2="23" y2="22" />
+                    <line x1="36" y1="2" x2="36" y2="22" />
+                    <line x1="23" y1="12" x2="36" y2="12" />
+                    <rect x="45" y="2" width="20" height="20" rx="2.5" />
+                    <line x1="54" y1="13" x2="64" y2="23" />
+                    <line x1="71" y1="2" x2="71" y2="22" />
+                    <path d="M71 2 H80 A5 5 0 0 1 80 12 H71" />
+                    <line x1="77" y1="12" x2="84" y2="22" />
+                  </svg>
                 </div>
 
-                <div className="flex items-center justify-center gap-1.5 text-xs text-zinc-500 pt-1">
-                  <span>Bakong ID:</span>
-                  <span className="font-mono font-bold text-zinc-900 bg-zinc-100 px-2 py-0.5 rounded">
-                    {khqrData.bakongId}
-                  </span>
-                  <button
-                    onClick={handleCopyAccount}
-                    title="Copy Bakong ID"
-                    className="p-1 text-zinc-500 hover:text-zinc-900 transition rounded hover:bg-zinc-100"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {/* Currency Switcher */}
-                <div className="flex items-center justify-center gap-1 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCurrencyChange('USD')}
-                    className={`px-3 py-1 text-xs font-bold rounded-full transition ${
-                      currency === 'USD'
-                        ? 'bg-[#E12326] text-white shadow-sm'
-                        : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                    }`}
-                  >
-                    USD ($)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCurrencyChange('KHR')}
-                    className={`px-3 py-1 text-xs font-bold rounded-full transition ${
-                      currency === 'KHR'
-                        ? 'bg-[#E12326] text-white shadow-sm'
-                        : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                    }`}
-                  >
-                    KHR (៛)
-                  </button>
-                </div>
-
-                <div className="pt-2">
-                  <div className="text-3xl font-black text-zinc-950 tracking-tight">
-                    {currency === 'USD' ? formatPrice(khqrData.amountUsd) : `${khqrData.amountKhr.toLocaleString()} KHR`}
-                  </div>
-                  <div className="text-xs font-medium text-zinc-400">
-                    {currency === 'USD'
-                      ? `≈ ${khqrData.amountKhr.toLocaleString()} KHR`
-                      : `≈ ${formatPrice(khqrData.amountUsd)} USD`}
+                {/* Folded Corner Triangle + Merchant & Amount */}
+                <div className="relative px-6 pt-4 pb-3.5">
+                  <svg viewBox="0 0 24 24" className="absolute right-0 top-0 h-6 w-6" aria-hidden="true">
+                    <polygon points="0,0 24,0 24,24" fill="#E12326" />
+                  </svg>
+                  <p className="text-xs font-semibold text-zinc-700 truncate">{khqrData.merchantName}</p>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-2xl font-black text-zinc-950 tracking-tight">
+                      {khqrData.amountUsd.toFixed(2)}
+                    </span>
+                    <span className="text-xs font-semibold text-zinc-700 uppercase">
+                      USD
+                    </span>
                   </div>
                 </div>
-              </div>
 
-              {/* QR Code Container: Pure, Crisp & Unobstructed for Instant Camera Scan */}
-              <div className="relative mx-auto w-64 h-64 rounded-2xl border-2 border-zinc-200 bg-white p-3 shadow-inner flex items-center justify-center">
-                <img
-                  src={khqrData.qrImageDataUrl}
-                  alt="Bakong KHQR Payment Code"
-                  className="w-full h-full object-contain select-none"
-                />
+                {/* Official Dashed Divider */}
+                <div className="border-t border-dashed border-zinc-300" />
+
+                {/* QR Code + Official Bakong Red Star Emblem */}
+                <div className="p-5 flex items-center justify-center">
+                  <div className="relative w-52 h-52 flex items-center justify-center">
+                    <img
+                      src={khqrData.qrImageDataUrl}
+                      alt="Bakong KHQR Payment Code"
+                      className="w-full h-full object-contain select-none"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="w-10 h-10 rounded-full bg-white p-[3px] shadow-sm flex items-center justify-center">
+                        <div className="w-full h-full rounded-full bg-[#E12326] flex items-center justify-center">
+                          <svg viewBox="0 0 32 32" className="w-6 h-6" aria-hidden="true">
+                            <rect x="8.5" y="8.5" width="15" height="15" fill="none" stroke="white" strokeWidth="1.6" />
+                            <rect x="8.5" y="8.5" width="15" height="15" fill="none" stroke="white" strokeWidth="1.6" transform="rotate(45 16 16)" />
+                            <circle cx="16" cy="16" r="5.5" fill="#E12326" />
+                            <path d="M19.2 13.4 A4 4 0 1 0 19.2 18.6" fill="none" stroke="white" strokeWidth="1.6" strokeLinecap="round" />
+                          </svg>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Expiry countdown and live status */}

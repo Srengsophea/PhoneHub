@@ -106,7 +106,7 @@ export function buildKHQRString(options: {
     currency,
     billNumber,
     createdTime = Date.now(),
-    expiredTime = Date.now() + 15 * 60 * 1000,
+    expiredTime = Date.now() + 5 * 60 * 1000,
   } = options;
 
   const isDynamic = amount != null && amount > 0;
@@ -192,7 +192,7 @@ export async function generateKHQR(
   const roundedUsd = Math.round(Number(amountUsd || 0) * 100) / 100;
   const roundedKhr = Math.round(roundedUsd * USD_TO_KHR_RATE);
   const now = Date.now();
-  const expiresAt = now + 15 * 60 * 1000;
+  const expiresAt = now + 5 * 60 * 1000;
   const safeBillNumber = (billNumber || 'PH-2026-000001').slice(-25);
   const activeAmount = preferredCurrency === 'KHR' ? roundedKhr : roundedUsd;
 
@@ -212,7 +212,7 @@ export async function generateKHQR(
           qrImageDataUrl = await toDataURLFn(qrStr, {
             width: 480,
             margin: 2,
-            errorCorrectionLevel: 'M',
+            errorCorrectionLevel: 'H',
             color: { dark: '#000000', light: '#FFFFFF' },
           });
         }
@@ -275,7 +275,7 @@ export async function generateKHQR(
       qrImageDataUrl = await toDataURLFn(qrString, {
         width: 480,
         margin: 2,
-        errorCorrectionLevel: 'M',
+        errorCorrectionLevel: 'H',
         color: {
           dark: '#000000',
           light: '#FFFFFF',

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { ShieldCheck, Truck, ArrowRight, CreditCard, Banknote, QrCode, MapPin, CheckCircle2, UserCheck, Sparkles, Mail, User, Phone } from 'lucide-react';
 import { useCart } from '@/stores/cart';
 import { useAuth } from '@/stores/auth';
+import { useT } from '@/stores/i18n';
 import { Button, Input } from '@/components/ui';
 import { formatPrice, productImage, toNumber, cartItemPricing } from '@/lib/format';
 import api, { getErrorMessage } from '@/lib/api';
@@ -15,6 +16,7 @@ import toast from 'react-hot-toast';
 
 export function CheckoutPage() {
   const navigate = useNavigate();
+  const t = useT();
   const { cart, loading: cartLoading, applyCoupon, removeCoupon, clear: clearCart, setOpen: setCartOpen } = useCart();
   const { user, openAuthModal } = useAuth();
 
@@ -198,7 +200,7 @@ export function CheckoutPage() {
     <div className="container-page py-10">
       <div className="mb-8">
         <h1 className="text-3xl font-extrabold tracking-tight text-zinc-950">
-          Secure Checkout
+          {t('secureCheckout')}
         </h1>
         <p className="text-xs sm:text-sm text-zinc-500 mt-1">
           Complete your order with official manufacturer warranty and instant tax invoice.
@@ -462,14 +464,14 @@ export function CheckoutPage() {
           </div>
 
           <Button type="submit" loading={loading} disabled={cartLoading} size="lg" className="w-full text-base bg-zinc-950 hover:bg-zinc-800 rounded-md font-bold">
-            {paymentMethod === 'khqr' ? 'Proceed to KHQR Payment' : 'Complete Order'} ({formatPrice(cart.total_amount)})
+            {paymentMethod === 'khqr' ? t('proceedKhqr') : t('completeOrder')} ({formatPrice(cart.total_amount)})
           </Button>
         </form>
 
         {/* Order Summary Box */}
         <div className="lg:col-span-5 space-y-6">
           <div className="rounded-md border border-zinc-200/90 bg-zinc-50/70 p-6 space-y-6 shadow-2xs">
-            <h3 className="text-lg font-bold text-zinc-900">Order Summary</h3>
+            <h3 className="text-lg font-bold text-zinc-900">{t('orderSummary')}</h3>
 
             {/* Cart Items List */}
             <div className="divide-y divide-zinc-200/60 max-h-64 overflow-y-auto pr-1">
@@ -554,7 +556,7 @@ export function CheckoutPage() {
                     </>
                   )}
                   <div className="flex justify-between text-zinc-600">
-                    <span>Subtotal</span>
+                    <span>{t('subtotal')}</span>
                     <span className="font-medium text-zinc-900">{formatPrice(cart.subtotal)}</span>
                   </div>
 
@@ -573,7 +575,7 @@ export function CheckoutPage() {
                   )}
 
                   <div className="flex justify-between text-zinc-600">
-                    <span>Shipping</span>
+                    <span>{t('shipping')}</span>
                     <span
                       className={`font-medium ${
                         Number(cart.shipping_fee) === 0 || cart.coupon?.type === 'free_shipping'
@@ -588,7 +590,7 @@ export function CheckoutPage() {
                   </div>
 
                   <div className="flex justify-between pt-3 border-t border-zinc-200 text-lg font-extrabold text-zinc-950">
-                    <span>Total Due</span>
+                    <span>{t('totalDue')}</span>
                     <span>{formatPrice(cart.total_amount)}</span>
                   </div>
                 </div>

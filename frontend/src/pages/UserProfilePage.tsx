@@ -389,32 +389,42 @@ export function UserProfilePage() {
 
   return (
     <div className="container-page py-10 space-y-8 max-w-6xl">
-      {/* 1. Header Profile Banner */}
-      <div className="bg-white rounded-md border border-zinc-200/90 p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-6 border-b border-zinc-100">
+      {/* 1. Clean Light-Studio Member Identity & Metrics Card */}
+      <div className="bg-white rounded-2xl border border-zinc-200/90 overflow-hidden shadow-xs">
+        <div className="bg-gradient-to-br from-white via-slate-50 to-blue-50/70 px-6 py-6 sm:px-8 sm:py-7 border-b border-zinc-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            {/* User Avatar Initials */}
-            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-zinc-950 text-white font-extrabold text-xl shadow-xs">
-              {user.name.slice(0, 2).toUpperCase()}
-              <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 ring-2 ring-white" />
-            </div>
+            {/* User Avatar (Photo if Google/uploaded, else Initials) */}
+            {user.avatar ? (
+              <img
+                src={user.avatar}
+                alt={user.name}
+                className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-blue-100 shadow-xs"
+              />
+            ) : (
+              <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-extrabold text-xl shadow-xs">
+                {user.name.slice(0, 2).toUpperCase()}
+                <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 ring-2 ring-white" />
+              </div>
+            )}
 
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-black tracking-tight text-zinc-950">{user.name}</h1>
-                <span className="px-2 py-0.5 rounded-sm bg-red-50 text-red-600 text-[10px] font-bold uppercase tracking-wider border border-red-200">
-                  PhoneHub Member
-                </span>
+                <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />
               </div>
-              <p className="text-xs text-zinc-500 font-medium">
+              <p className="text-xs text-zinc-600 font-medium">
                 {user.email} {user.phone ? `• ${user.phone}` : ''}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <Link to="/orders/track">
-              <Button variant="outline" size="sm" className="gap-1.5 rounded-md text-xs font-bold border-zinc-200">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 rounded-xl text-xs font-bold bg-white border-zinc-200 hover:bg-zinc-50"
+              >
                 <Truck className="h-3.5 w-3.5" />
                 <span>Track Order</span>
               </Button>
@@ -423,7 +433,7 @@ export function UserProfilePage() {
               variant="outline"
               size="sm"
               onClick={() => logout()}
-              className="gap-1.5 rounded-md text-xs font-bold text-red-600 border-red-200 hover:bg-red-50"
+              className="gap-1.5 rounded-xl text-xs font-bold bg-white text-red-600 border-red-200 hover:bg-red-50"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Sign Out</span>
@@ -432,8 +442,8 @@ export function UserProfilePage() {
         </div>
 
         {/* Profile Metric Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6">
-          <div className="p-4 rounded-md bg-zinc-50 border border-zinc-200/80">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-5 sm:p-6 bg-white">
+          <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80">
             <div className="flex items-center justify-between text-zinc-500">
               <span className="text-xs font-bold uppercase tracking-wider">Orders</span>
               <Package className="h-4 w-4 text-zinc-700" />
@@ -442,7 +452,7 @@ export function UserProfilePage() {
             <p className="text-[11px] text-zinc-500 mt-0.5">Total orders placed</p>
           </div>
 
-          <div className="p-4 rounded-md bg-zinc-50 border border-zinc-200/80">
+          <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80">
             <div className="flex items-center justify-between text-zinc-500">
               <span className="text-xs font-bold uppercase tracking-wider">Total Spent</span>
               <DollarSign className="h-4 w-4 text-zinc-700" />
@@ -451,7 +461,7 @@ export function UserProfilePage() {
             <p className="text-[11px] text-zinc-500 mt-0.5">Lifetime verified spend</p>
           </div>
 
-          <div className="p-4 rounded-md bg-zinc-50 border border-zinc-200/80">
+          <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/80">
             <div className="flex items-center justify-between text-zinc-500">
               <span className="text-xs font-bold uppercase tracking-wider">Addresses</span>
               <MapPin className="h-4 w-4 text-zinc-700" />
@@ -460,13 +470,13 @@ export function UserProfilePage() {
             <p className="text-[11px] text-zinc-500 mt-0.5">Saved delivery spots</p>
           </div>
 
-          <div className="p-4 rounded-md bg-zinc-50 border border-zinc-200/80">
-            <div className="flex items-center justify-between text-zinc-500">
+          <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
+            <div className="flex items-center justify-between text-emerald-700">
               <span className="text-xs font-bold uppercase tracking-wider">Warranty</span>
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
             </div>
             <p className="text-2xl font-black text-emerald-600 mt-1">{totalItemsCount}</p>
-            <p className="text-[11px] text-zinc-500 mt-0.5">Devices covered 1-yr</p>
+            <p className="text-[11px] text-emerald-700/80 mt-0.5">Devices covered 1-yr</p>
           </div>
         </div>
       </div>
