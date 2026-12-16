@@ -127,6 +127,7 @@ export interface Coupon {
   min_spend?: Money | null;
   max_discount?: Money | null;
   usage_limit?: number | null;
+  per_user_limit?: number | null;
   used_count?: number;
   start_date?: string | null;
   end_date?: string | null;

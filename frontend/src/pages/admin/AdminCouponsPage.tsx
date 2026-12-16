@@ -19,6 +19,7 @@ export function AdminCouponsPage() {
     min_spend: '',
     max_discount: '',
     usage_limit: '',
+    per_user_limit: '1',
     is_active: true,
   });
   const freeShipping = form.type === 'free_shipping';
@@ -43,7 +44,14 @@ export function AdminCouponsPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.post('/admin/coupons', form);
+      await api.post('/admin/coupons', {
+        ...form,
+        value: freeShipping ? 0 : form.value,
+        min_spend: form.min_spend ? Number(form.min_spend) : null,
+        max_discount: !freeShipping && form.max_discount ? Number(form.max_discount) : null,
+        usage_limit: form.usage_limit ? Number(form.usage_limit) : null,
+        per_user_limit: form.per_user_limit ? Number(form.per_user_limit) : 1,
+      });
       toast.success('Coupon created!');
       setModalOpen(false);
       setForm({
@@ -53,6 +61,7 @@ export function AdminCouponsPage() {
         min_spend: '',
         max_discount: '',
         usage_limit: '',
+        per_user_limit: '1',
         is_active: true,
       });
       loadCoupons();
@@ -94,6 +103,7 @@ export function AdminCouponsPage() {
                 <th className="py-3 px-6">Code</th>
                 <th className="py-3 px-6">Discount Value</th>
                 <th className="py-3 px-6">Min Spend</th>
+                <th className="py-3 px-6">Usage Limit</th>
                 <th className="py-3 px-6">Status</th>
                 <th className="py-3 px-6 text-right">Action</th>
               </tr>
@@ -110,10 +120,22 @@ export function AdminCouponsPage() {
                   <td className="py-3.5 px-6 text-zinc-600">
                     {c.min_spend ? formatPrice(c.min_spend) : 'No minimum'}
                   </td>
+                  <td className="py-3.5 px-6 text-zinc-600 font-medium">
+                    {c.used_count ?? 0} / {c.usage_limit ?? '∞'}
+                    {c.per_user_limit ? (
+                      <span className="block text-[11px] text-zinc-400">
+                        {c.per_user_limit} per user
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="py-3.5 px-6">
-                    <Badge tone={c.is_active ? 'success' : 'neutral'}>
-                      {c.is_active ? 'Active' : 'Disabled'}
-                    </Badge>
+                    {c.usage_limit && (c.used_count ?? 0) >= c.usage_limit ? (
+                      <Badge tone="warning">Limit Reached</Badge>
+                    ) : (
+                      <Badge tone={c.is_active ? 'success' : 'neutral'}>
+                        {c.is_active ? 'Active' : 'Disabled'}
+                      </Badge>
+                    )}
                   </td>
                   <td className="py-3.5 px-6 text-right">
                     <button
@@ -181,6 +203,25 @@ export function AdminCouponsPage() {
                 placeholder="100"
               />
             )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label="Total Usage Limit"
+              type="number"
+              min={1}
+              value={form.usage_limit}
+              onChange={(e) => setForm({ ...form, usage_limit: e.target.value })}
+              placeholder="Unlimited (e.g. 50)"
+            />
+            <Input
+              label="Per-User Limit"
+              type="number"
+              min={1}
+              value={form.per_user_limit}
+              onChange={(e) => setForm({ ...form, per_user_limit: e.target.value })}
+              placeholder="1"
+            />
           </div>
 
           <div className="pt-4 flex justify-end gap-2 border-t border-zinc-100">
