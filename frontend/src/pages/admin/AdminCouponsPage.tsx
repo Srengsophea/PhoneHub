@@ -24,6 +24,20 @@ export function AdminCouponsPage() {
   });
   const freeShipping = form.type === 'free_shipping';
 
+  const blockNegativeKeys = (e: React.KeyboardEvent<HTMLInputElement>, integerOnly = false) => {
+    if (['-', '+', 'e', 'E', ...(integerOnly ? ['.'] : [])].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const cleanNonNegative = (raw: string, integerOnly = false) => {
+    const stripped = raw.replace(/[-+eE]/g, '');
+    if (stripped === '') return '';
+    const num = integerOnly ? parseInt(stripped, 10) : parseFloat(stripped);
+    if (Number.isNaN(num) || num < 0) return '';
+    return integerOnly ? String(num) : stripped;
+  };
+
   const loadCoupons = async () => {
     setLoading(true);
     try {
@@ -179,8 +193,11 @@ export function AdminCouponsPage() {
                 label="Value *"
                 required
                 type="number"
+                min={0.01}
+                step="any"
                 value={form.value}
-                onChange={(e) => setForm({ ...form, value: e.target.value })}
+                onKeyDown={(e) => blockNegativeKeys(e)}
+                onChange={(e) => setForm({ ...form, value: cleanNonNegative(e.target.value) })}
                 placeholder={form.type === 'percentage' ? '15' : '50'}
               />
             )}
@@ -190,16 +207,22 @@ export function AdminCouponsPage() {
             <Input
               label="Min. Spend ($)"
               type="number"
+              min={0}
+              step="any"
               value={form.min_spend}
-              onChange={(e) => setForm({ ...form, min_spend: e.target.value })}
+              onKeyDown={(e) => blockNegativeKeys(e)}
+              onChange={(e) => setForm({ ...form, min_spend: cleanNonNegative(e.target.value) })}
               placeholder="300"
             />
             {!freeShipping && (
               <Input
                 label="Max Discount ($)"
                 type="number"
+                min={0}
+                step="any"
                 value={form.max_discount}
-                onChange={(e) => setForm({ ...form, max_discount: e.target.value })}
+                onKeyDown={(e) => blockNegativeKeys(e)}
+                onChange={(e) => setForm({ ...form, max_discount: cleanNonNegative(e.target.value) })}
                 placeholder="100"
               />
             )}
@@ -210,16 +233,20 @@ export function AdminCouponsPage() {
               label="Total Usage Limit"
               type="number"
               min={1}
+              step={1}
               value={form.usage_limit}
-              onChange={(e) => setForm({ ...form, usage_limit: e.target.value })}
+              onKeyDown={(e) => blockNegativeKeys(e, true)}
+              onChange={(e) => setForm({ ...form, usage_limit: cleanNonNegative(e.target.value, true) })}
               placeholder="Unlimited (e.g. 50)"
             />
             <Input
               label="Per-User Limit"
               type="number"
               min={1}
+              step={1}
               value={form.per_user_limit}
-              onChange={(e) => setForm({ ...form, per_user_limit: e.target.value })}
+              onKeyDown={(e) => blockNegativeKeys(e, true)}
+              onChange={(e) => setForm({ ...form, per_user_limit: cleanNonNegative(e.target.value, true) })}
               placeholder="1"
             />
           </div>
