@@ -31,11 +31,13 @@ export function AdminCouponsPage() {
   };
 
   const cleanNonNegative = (raw: string, integerOnly = false) => {
-    const stripped = raw.replace(/[-+eE]/g, '');
-    if (stripped === '') return '';
-    const num = integerOnly ? parseInt(stripped, 10) : parseFloat(stripped);
-    if (Number.isNaN(num) || num < 0) return '';
-    return integerOnly ? String(num) : stripped;
+    if (integerOnly) {
+      return raw.replace(/[^0-9]/g, '');
+    }
+    const cleaned = raw.replace(/[^0-9.]/g, '');
+    const firstDot = cleaned.indexOf('.');
+    if (firstDot === -1) return cleaned;
+    return cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
   };
 
   const loadCoupons = async () => {
@@ -192,9 +194,8 @@ export function AdminCouponsPage() {
               <Input
                 label="Value *"
                 required
-                type="number"
-                min={0.01}
-                step="any"
+                type="text"
+                inputMode="decimal"
                 value={form.value}
                 onKeyDown={(e) => blockNegativeKeys(e)}
                 onChange={(e) => setForm({ ...form, value: cleanNonNegative(e.target.value) })}
@@ -206,9 +207,8 @@ export function AdminCouponsPage() {
           <div className="grid grid-cols-2 gap-4">
             <Input
               label="Min. Spend ($)"
-              type="number"
-              min={0}
-              step="any"
+              type="text"
+              inputMode="decimal"
               value={form.min_spend}
               onKeyDown={(e) => blockNegativeKeys(e)}
               onChange={(e) => setForm({ ...form, min_spend: cleanNonNegative(e.target.value) })}
@@ -217,9 +217,8 @@ export function AdminCouponsPage() {
             {!freeShipping && (
               <Input
                 label="Max Discount ($)"
-                type="number"
-                min={0}
-                step="any"
+                type="text"
+                inputMode="decimal"
                 value={form.max_discount}
                 onKeyDown={(e) => blockNegativeKeys(e)}
                 onChange={(e) => setForm({ ...form, max_discount: cleanNonNegative(e.target.value) })}
@@ -231,9 +230,8 @@ export function AdminCouponsPage() {
           <div className="grid grid-cols-2 gap-4">
             <Input
               label="Total Usage Limit"
-              type="number"
-              min={1}
-              step={1}
+              type="text"
+              inputMode="numeric"
               value={form.usage_limit}
               onKeyDown={(e) => blockNegativeKeys(e, true)}
               onChange={(e) => setForm({ ...form, usage_limit: cleanNonNegative(e.target.value, true) })}
@@ -241,9 +239,8 @@ export function AdminCouponsPage() {
             />
             <Input
               label="Per-User Limit"
-              type="number"
-              min={1}
-              step={1}
+              type="text"
+              inputMode="numeric"
               value={form.per_user_limit}
               onKeyDown={(e) => blockNegativeKeys(e, true)}
               onChange={(e) => setForm({ ...form, per_user_limit: cleanNonNegative(e.target.value, true) })}
